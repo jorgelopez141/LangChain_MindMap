@@ -7,7 +7,7 @@ from langchain_ollama import OllamaEmbeddings, ChatOllama
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
-import shutil
+import pdfplumber
 
 
 class MultiFileRAGChat:
@@ -84,7 +84,7 @@ class MultiFileRAGChat:
         buttons_frame = ttk.Frame(config_frame)
         buttons_frame.pack(fill=tk.X, pady=5)
 
-        ttk.Button(buttons_frame, text="Upload CSV", command=self.upload_csv).pack(side=tk.LEFT, padx=5)
+        ttk.Button(buttons_frame, text="Upload File", command=self.upload_file).pack(side=tk.LEFT, padx=5)
         ttk.Button(buttons_frame, text="Clear Database", command=self.clear_database).pack(side=tk.LEFT, padx=5)
 
         # System prompt
@@ -192,90 +192,187 @@ class MultiFileRAGChat:
         for file_info in self.uploaded_files:
             self.files_listbox.insert(tk.END, f"- {file_info['filename']}")
 
-    def upload_csv(self):
-        """Upload a CSV file and add to vector store"""
+    def upload_file(self):
+        """Open file dialog and dispatch to the correct processor based on extension"""
         file_path = filedialog.askopenfilename(
-            title="Select CSV File",
-            filetypes=[("CSV Files", "*.csv"), ("All Files", "*.*")]
+            title="Select File",
+            filetypes=[
+                ("Supported Files", "*.csv *.xlsx *.xls *.pdf"),
+                ("CSV Files", "*.csv"),
+                ("Excel Files", "*.xlsx *.xls"),
+                ("PDF Files", "*.pdf"),
+                ("All Files", "*.*"),
+            ]
         )
-
         if not file_path:
             return
 
-        try:
-            # Read CSV file
-            df = pd.read_csv(file_path)
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext == ".csv":
+            self._process_csv(file_path)
+        elif ext in (".xlsx", ".xls"):
+            self._process_excel(file_path)
+        elif ext == ".pdf":
+            self._process_pdf(file_path)
+        else:
+            messagebox.showwarning("Unsupported", f"File type '{ext}' is not supported.")
 
+    def _confirm_reupload(self, filename):
+        """Return False if file already exists and user declines re-upload"""
+        if any(f['filename'] == filename for f in self.uploaded_files):
+            return messagebox.askyesno(
+                "File Already Exists",
+                f"{filename} has already been uploaded. Upload again?"
+            )
+        return True
+
+    def _finalize_upload(self, documents, ids, file_info):
+        """Add documents to vector store and update UI"""
+        self.vector_store.add_documents(documents=documents, ids=ids)
+        filename = file_info["filename"]
+        self.uploaded_files = [f for f in self.uploaded_files if f['filename'] != filename]
+        self.uploaded_files.append(file_info)
+        self.save_uploaded_files()
+        self.update_files_listbox()
+
+    def _process_csv(self, file_path):
+        """Process a CSV file — one document per row"""
+        filename = os.path.basename(file_path)
+        if not self._confirm_reupload(filename):
+            return
+        try:
+            df = pd.read_csv(file_path)
             if df.empty:
                 messagebox.showwarning("Warning", "The CSV file is empty.")
                 return
 
-            # Get filename
-            filename = os.path.basename(file_path)
-
-            # Check if file already uploaded
-            if any(f['filename'] == filename for f in self.uploaded_files):
-                response = messagebox.askyesno(
-                    "File Already Exists",
-                    f"{filename} has already been uploaded. Upload again?"
-                )
-                if not response:
-                    return
-
-            # Create documents
-            documents = []
-            ids = []
-
+            documents, ids = [], []
             for i, row in df.iterrows():
-                # Combine all column values into content
                 content_parts = []
-                metadata = {
-                    "source_file": filename,
-                    "source_path": file_path,
-                    "row_number": i
-                }
-
+                metadata = {"source_file": filename, "source_path": file_path, "row_number": i}
                 for col in df.columns:
                     value = str(row[col])
                     content_parts.append(f"{col}: {value}")
-                    # Also add columns to metadata
                     metadata[col] = value
-
-                content = " | ".join(content_parts)
-
-                document = Document(
-                    page_content=content,
+                documents.append(Document(
+                    page_content=" | ".join(content_parts),
                     metadata=metadata,
                     id=f"{filename}_{i}"
-                )
-
+                ))
                 ids.append(f"{filename}_{i}")
-                documents.append(document)
 
-            # Add to vector store (append mode)
-            self.vector_store.add_documents(documents=documents, ids=ids)
-
-            # Update uploaded files list
-            file_info = {
-                "filename": filename,
-                "path": file_path,
-                "rows": len(df),
-                "columns": list(df.columns)
-            }
-
-            # Remove old entry if exists
-            self.uploaded_files = [f for f in self.uploaded_files if f['filename'] != filename]
-            self.uploaded_files.append(file_info)
-
-            # Save and update UI
-            self.save_uploaded_files()
-            self.update_files_listbox()
-
-            messagebox.showinfo("Success",
-                              f"Uploaded {filename}\n{len(df)} rows processed successfully!")
-
+            self._finalize_upload(documents, ids, {
+                "filename": filename, "path": file_path,
+                "type": "csv", "rows": len(df)
+            })
+            messagebox.showinfo("Success", f"Uploaded {filename}\n{len(df)} rows processed.")
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to upload CSV: {str(e)}")
+            messagebox.showerror("Error", f"Failed to process CSV: {str(e)}")
+
+    def _process_excel(self, file_path):
+        """Process an Excel file — one document per row, tab name stored in metadata"""
+        filename = os.path.basename(file_path)
+        if not self._confirm_reupload(filename):
+            return
+        try:
+            xl = pd.ExcelFile(file_path)
+            documents, ids = [], []
+            total_rows = 0
+
+            for sheet_name in xl.sheet_names:
+                df = xl.parse(sheet_name)
+                if df.empty:
+                    continue
+                for i, row in df.iterrows():
+                    content_parts = []
+                    metadata = {
+                        "source_file": filename,
+                        "source_path": file_path,
+                        "tab": sheet_name,
+                        "row_number": i,
+                    }
+                    for col in df.columns:
+                        value = str(row[col])
+                        content_parts.append(f"{col}: {value}")
+                        metadata[col] = value
+                    doc_id = f"{filename}_{sheet_name}_{i}"
+                    documents.append(Document(
+                        page_content=" | ".join(content_parts),
+                        metadata=metadata,
+                        id=doc_id
+                    ))
+                    ids.append(doc_id)
+                    total_rows += 1
+
+            if not documents:
+                messagebox.showwarning("Warning", "No data found in any sheet.")
+                return
+
+            self._finalize_upload(documents, ids, {
+                "filename": filename, "path": file_path,
+                "type": "excel", "sheets": xl.sheet_names, "rows": total_rows
+            })
+            messagebox.showinfo("Success",
+                                f"Uploaded {filename}\n{total_rows} rows across {len(xl.sheet_names)} sheet(s).")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to process Excel: {str(e)}")
+
+    def _process_pdf(self, file_path):
+        """Process a PDF — text and tables extracted per page, page number stored in metadata"""
+        filename = os.path.basename(file_path)
+        if not self._confirm_reupload(filename):
+            return
+        try:
+            documents, ids = [], []
+
+            with pdfplumber.open(file_path) as pdf:
+                for page_num, page in enumerate(pdf.pages, 1):
+                    base_meta = {
+                        "source_file": filename,
+                        "source_path": file_path,
+                        "page_number": page_num,
+                    }
+
+                    # Extract plain text
+                    text = page.extract_text() or ""
+                    if text.strip():
+                        doc_id = f"{filename}_p{page_num}_text"
+                        documents.append(Document(
+                            page_content=text,
+                            metadata={**base_meta, "content_type": "text"},
+                            id=doc_id
+                        ))
+                        ids.append(doc_id)
+
+                    # Extract tables
+                    for t_idx, table in enumerate(page.extract_tables()):
+                        if not table:
+                            continue
+                        rows_text = [
+                            " | ".join(str(cell) if cell else "" for cell in row)
+                            for row in table
+                        ]
+                        doc_id = f"{filename}_p{page_num}_table{t_idx}"
+                        documents.append(Document(
+                            page_content="\n".join(rows_text),
+                            metadata={**base_meta, "content_type": "table"},
+                            id=doc_id
+                        ))
+                        ids.append(doc_id)
+
+            if not documents:
+                messagebox.showwarning("Warning", "No extractable content found in the PDF.")
+                return
+
+            num_pages = page_num
+            self._finalize_upload(documents, ids, {
+                "filename": filename, "path": file_path,
+                "type": "pdf", "pages": num_pages
+            })
+            messagebox.showinfo("Success",
+                                f"Uploaded {filename}\n{len(documents)} chunks from {num_pages} page(s).")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to process PDF: {str(e)}")
 
     def clear_database(self):
         """Clear the entire database"""
@@ -288,11 +385,19 @@ class MultiFileRAGChat:
             return
 
         try:
-            # Delete the vector store directory
-            if os.path.exists(self.db_location):
-                shutil.rmtree(self.db_location)
+            # Drop the collection instead of deleting the directory —
+            # shutil.rmtree would fail on Windows because ChromaDB keeps
+            # chroma.sqlite3 locked while the client is alive.
+            if self.vector_store is not None:
+                self.vector_store.delete_collection()
+                self.vector_store = None
 
-            # Recreate empty vector store
+            # Remove the uploaded_files.json tracker
+            files_path = self.get_uploaded_files_path()
+            if os.path.exists(files_path):
+                os.remove(files_path)
+
+            # Recreate an empty collection in the same directory
             self.initialize_vector_store()
 
             # Clear uploaded files list
@@ -313,9 +418,17 @@ class MultiFileRAGChat:
         """Format retrieved documents with metadata"""
         formatted = ""
         for i, doc in enumerate(docs, 1):
-            formatted += f"Review #{i}:\n"
-            formatted += f"Source: {doc.metadata.get('source_file', 'Unknown')}\n"
-            formatted += f"Row: {doc.metadata.get('row_number', 'Unknown')}\n"
+            m = doc.metadata
+            formatted += f"Document #{i}:\n"
+            formatted += f"Source: {m.get('source_file', 'Unknown')}\n"
+            if "tab" in m:
+                formatted += f"Tab: {m['tab']}\n"
+                formatted += f"Row: {m.get('row_number', 'Unknown')}\n"
+            elif "page_number" in m:
+                formatted += f"Page: {m['page_number']}\n"
+                formatted += f"Content type: {m.get('content_type', 'text')}\n"
+            else:
+                formatted += f"Row: {m.get('row_number', 'Unknown')}\n"
             formatted += f"Content: {doc.page_content}\n\n"
         return formatted
 
@@ -342,7 +455,7 @@ class MultiFileRAGChat:
 
         # Check if any files uploaded
         if not self.uploaded_files:
-            messagebox.showwarning("No Files", "Please upload at least one CSV file first.")
+            messagebox.showwarning("No Files", "Please upload at least one file (CSV, Excel, or PDF) first.")
             return
 
         # Clear input
