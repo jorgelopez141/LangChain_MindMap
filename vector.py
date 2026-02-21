@@ -4,16 +4,22 @@ from langchain_core.documents import Document
 import os
 import pandas as pd
 
-df = pd.read_csv("realistic_restaurant_reviews.csv")
+script_dir = os.path.dirname(os.path.abspath(__file__))
+df = pd.read_csv(os.path.join(script_dir, "realistic_restaurant_reviews.csv"))
 embeddings = OllamaEmbeddings(model="mxbai-embed-large")
 
-db_location = "./chrome_langchain_db"
-add_documents = not os.path.exists(db_location)
+db_location = os.path.join(script_dir, "chrome_langchain_db")
 
-if add_documents:
+vector_store = Chroma(
+    collection_name="restaurant_reviews",
+    persist_directory=db_location,
+    embedding_function=embeddings
+)
+
+if vector_store._collection.count() == 0:
     documents = []
     ids = []
-    
+
     for i, row in df.iterrows():
         document = Document(
             page_content=row["Title"] + " " + row["Review"],
@@ -22,14 +28,7 @@ if add_documents:
         )
         ids.append(str(i))
         documents.append(document)
-        
-vector_store = Chroma(
-    collection_name="restaurant_reviews",
-    persist_directory=db_location,
-    embedding_function=embeddings
-)
 
-if add_documents:
     vector_store.add_documents(documents=documents, ids=ids)
     
 retriever = vector_store.as_retriever(

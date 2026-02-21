@@ -1,1 +1,3 @@
 venv/
+chat_db/
+*_db/
