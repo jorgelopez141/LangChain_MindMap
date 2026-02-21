@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="X-UA-Compatible" content="ie=edge" />
+<title>Markmap</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+}
+html {
+  font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+#mindmap {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+.markmap-dark {
+  background: #27272a;
+  color: white;
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/markmap-toolbar@0.18.12/dist/style.css">
+</head>
+<body>
+<svg id="mindmap"></svg>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script><script src="https://cdn.jsdelivr.net/npm/markmap-view@0.18.12/dist/browser/index.js"></script><script src="https://cdn.jsdelivr.net/npm/markmap-toolbar@0.18.12/dist/index.js"></script><script>((r) => {
+          setTimeout(r);
+        })(() => {
+  const { markmap, mm } = window;
+  const toolbar = new markmap.Toolbar();
+  toolbar.attach(mm);
+  const el = toolbar.render();
+  el.setAttribute("style", "position:absolute;bottom:20px;right:20px");
+  document.body.append(el);
+})</script><script>((getMarkmap, getOptions, root2, jsonOptions) => {
+              const markmap = getMarkmap();
+              window.mm = markmap.Markmap.create(
+                "svg#mindmap",
+                (getOptions || markmap.deriveOptions)(jsonOptions),
+                root2
+              );
+              if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
+                document.documentElement.classList.add("markmap-dark");
+              }
+            })(() => window.markmap,null,{"content":"The Journey Has Begun","children":[{"content":"The Battle for Hope","children":[{"content":"The Crisis of Hope","children":[{"content":"Depression has become the leading cause of disability worldwide.","children":[],"payload":{"tag":"li","lines":"3,4"}},{"content":"Antidepressant use has increased significantly in the last 20 years.","children":[],"payload":{"tag":"li","lines":"4,5"}},{"content":"Suicide rates are skyrocketing, especially among young people.","children":[],"payload":{"tag":"li","lines":"5,7"}}],"payload":{"tag":"h3","lines":"2,3"}}],"payload":{"tag":"h2","lines":"1,2"}},{"content":"A Wild and Astonishing Hope","children":[{"content":"Christianity as Hope","children":[{"content":"Christianity is supposed to be a triumphant entry of hope into human history.","children":[],"payload":{"tag":"li","lines":"9,10"}},{"content":"This hope is above and beyond all former hopes.","children":[],"payload":{"tag":"li","lines":"10,11"}},{"content":"It&apos;s an unbreakable, unquenchable hope.","children":[],"payload":{"tag":"li","lines":"11,13"}}],"payload":{"tag":"h3","lines":"8,9"}}],"payload":{"tag":"h2","lines":"7,8"}},{"content":"The Problem with Presenting Hope","children":[{"content":"Bait and Switch","children":[{"content":"&quot;You will lose everything you love, but afterward...&quot;","children":[],"payload":{"tag":"li","lines":"15,16"}},{"content":"This presentation feels like a game show with no real prize.","children":[],"payload":{"tag":"li","lines":"16,17"}},{"content":"The world doesn&apos;t believe it because of the pain and suffering in the world.","children":[],"payload":{"tag":"li","lines":"17,19"}}],"payload":{"tag":"h3","lines":"14,15"}}],"payload":{"tag":"h2","lines":"13,14"}},{"content":"The Real Message of Christianity","children":[{"content":"Restoration and Redemption","children":[{"content":"Jesus promised restoration, not just a escape to heaven.","children":[],"payload":{"tag":"li","lines":"21,22"}},{"content":"He promised &quot;the renewal of all things,&quot; including the earth you love.","children":[],"payload":{"tag":"li","lines":"22,23"}},{"content":"This is the only hope powerful enough to be an anchor for the soul.","children":[],"payload":{"tag":"li","lines":"23,25"}}],"payload":{"tag":"h3","lines":"20,21"}}],"payload":{"tag":"h2","lines":"19,20"}},{"content":"The Power of Hope in Our Lives","children":[{"content":"How We Envision Our Future","children":[{"content":"How we feel about our future impacts our current experience.","children":[],"payload":{"tag":"li","lines":"27,28"}},{"content":"Knowing that God will restore our life and everything we love can give us a strong sense of hope.","children":[],"payload":{"tag":"li","lines":"28,29"}},{"content":"This hope is an unbreakable spiritual lifeline to the presence of God.","children":[],"payload":{"tag":"li","lines":"29,31"}}],"payload":{"tag":"h3","lines":"26,27"}}],"payload":{"tag":"h2","lines":"25,26"}},{"content":"Taking Action","children":[{"content":"Joining the Revolution","children":[{"content":"Get involved with others who share your hopes and dreams.","children":[],"payload":{"tag":"li","lines":"33,34"}},{"content":"Read other books in the series, such as Fathered by God.","children":[],"payload":{"tag":"li","lines":"34,35"}},{"content":"Pursue further healing and develop a conversational intimacy with God.","children":[],"payload":{"tag":"li","lines":"35,36"}}],"payload":{"tag":"h3","lines":"32,33"}}],"payload":{"tag":"h2","lines":"31,32"}}],"payload":{"tag":"h1","lines":"0,1"}},null)</script>
+</body>
+</html>

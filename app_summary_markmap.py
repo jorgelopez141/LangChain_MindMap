@@ -341,9 +341,10 @@ class MindMapApp:
                 q.put(("status", f"[{file_idx}/{total}] {filename} — generating HTML..."))
 
                 result = subprocess.run(
-                    ["npx", "markmap-cli", md_path, "--output", html_path],
+                    f'npx markmap-cli "{md_path}" --output "{html_path}"',
                     capture_output=True,
                     text=True,
+                    shell=True,
                 )
                 if result.returncode == 0:
                     q.put(("log", f"  Saved HTML:      {html_path}", "success"))
